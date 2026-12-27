@@ -37,7 +37,7 @@ h3{font-size:18px}
 .card.t1,.card.t2,.card.t3{border-left:10px solid var(--c)}
 .t1{--c:var(--t1)}.t2{--c:var(--t2)}.t3{--c:var(--t3)}
 .ex b{font:600 22px/1.2 "Barlow Condensed",Barlow,system-ui,sans-serif}
-.set{grid-template-columns:34px 1fr 1fr;gap:8px;margin-top:8px}
+.set{grid-template-columns:34px 1fr 1fr 48px;gap:8px;margin-top:8px}
 .set span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:3px solid var(--c);color:var(--tx);font-weight:700}
 .set input{font-size:22px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 input,select,button{min-height:44px}
@@ -55,8 +55,11 @@ h2{color:#fff;background:linear-gradient(110deg,#6d28d9,#c81d77);padding:16px;bo
 h2+.mut,#v>.mut{background:var(--card);border-radius:8px;padding:6px 10px}
 #msg:empty{display:none}
 button.p{background:linear-gradient(110deg,#6d28d9,#c81d77);border:0;color:#fff}
+#tm{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center;background:var(--card);border:3px solid var(--ac);border-radius:14px;padding:8px 12px;z-index:5}
+#tm[hidden]{display:none}#tm b{flex:1;font:700 40px "Barlow Condensed",system-ui,sans-serif}main{padding-bottom:180px}
+svg.g{width:100%;height:auto}
 </style></head>
-<body><main id="v"></main>
+<body><main id="v"></main><div id="tm" hidden><b id="tt"></b><button data-a="plus">+15 s</button><button data-a="stop">Stop</button></div>
 <nav class="tabs"><button class="tab" data-a="tab" data-t="next">Allenamento</button><button class="tab" data-a="tab" data-t="hist">Storico</button><button class="tab" data-a="tab" data-t="max">Pesi</button><button class="tab" data-a="tab" data-t="prog">Programma</button></nav>
 <script>
 //ENGINE-START
@@ -75,7 +78,7 @@ const num=v=>{const n=parseFloat(String(v==null?"":v).replace(",","."));return i
 const r25=x=>Math.round(x/2.5)*2.5;
 const U=s=>{const[y,m,d]=s.split("-").map(Number);return Date.UTC(y,m-1,d)};
 const newCyc=()=>({plan:["L",1,2,3,4,5,6,7,8,9,10,11,12],idx:0});
-const curKey=S=>S.algo==="w531"?Math.floor(S.cyc.idx/4)%4+1:S.algo&&S.algo!=="rip"?"X":S.cyc.plan[Math.floor(S.cyc.idx/4)];
+const curKey=S=>S.algo==="w531"?Math.floor(S.cyc.idx/DAYS.length)%4+1:S.algo&&S.algo!=="rip"?"X":S.cyc.plan[Math.floor(S.cyc.idx/DAYS.length)];
 const scheme=k=>k==="L"?LIGHT:W[k];
 const wLabel=k=>k==="X"?"Seduta":k==="L"?"Settimana leggera":k===11?"Settimana 11 · scarico":k===12?"Settimana 12 · test":"Settimana "+k;
 const sets=sp=>sp.split(",").flatMap(s=>{const m=s.match(/(\d+)x(\d+)(\+?)/);return Array(+m[1]).fill({r:+m[2],p:!!m[3]})});
@@ -84,7 +87,7 @@ function presc(S,e,k){if(e.t===3)return S.t3[e.id]==null?null:S.t3[e.id];const r
  const sc=scheme(k),p=(e.t===1?sc.t1:sc.t2);if(!p)return null;let w=rm*p[0]/100;if(e.bw)w-=S.bw||0;return r25(w)}
 function gap(S,today){if(!alt(S)&&S.last&&(U(today)-U(S.last))/864e5>10){const n=Math.round((U(today)-U(S.last))/864e5);
  S.cyc=newCyc();S.notice="Pausa di "+n+" giorni: ripartenza dalla settimana di introduzione.";S.last=null;S.fails=0;S.draft=null;return true}return false}
-function saveSession(S,inp,today){const idx=S.cyc.idx,key=curKey(S),day=DAYS[idx%4];let fail=false;const ex={};
+function saveSession(S,inp,today){const idx=S.cyc.idx,key=curKey(S),day=DAYS[idx%DAYS.length];let fail=false;const ex={};
  const prev={t3:Object.assign({},S.t3),last:S.last,fails:S.fails||0,notice:S.notice||null,lw:Object.assign({},S.lw),miss:Object.assign({},S.miss)};
  day.ex.map(e=>eff(S,e,inp.sub)).forEach(e=>{const tg=tgt(S,e,key);if(!tg.length)return;const a=(inp.ex[e.id]||[]).map(s=>({w:num(s.w),r:num(s.r)}));ex[e.id]=a;
   if(alt(S))prog(S,e,a,tg);
@@ -95,7 +98,7 @@ function saveSession(S,inp,today){const idx=S.cyc.idx,key=curKey(S),day=DAYS[idx
 function eff(S,e,sub){const id=(sub&&sub[e.id])||(S.ov&&S.ov[e.id]);return id&&S.xe&&S.xe[id]?S.xe[id]:e}
 function undo(S){const l=S.log.pop();if(!l)return;S.cyc.idx=l.idx;S.t3=l.prev.t3;S.lw=l.prev.lw||{};S.miss=l.prev.miss||{};S.last=l.prev.last;S.fails=l.prev.fails;S.notice="Seduta riaperta con i dati inseriti: correggi e salva di nuovo.";
  S.draft={idx:l.idx,sub:l.sub||{},ex:{}};Object.keys(l.ex).forEach(id=>{S.draft.ex[id]=l.ex[id].map(s=>({w:String(s.w),r:s.r>0?String(s.r):""}))})}
-function insertDeload(S){const i=Math.floor(S.cyc.idx/4)+(S.cyc.idx%4?1:0);S.cyc.plan.splice(i,0,"L");S.fails=0}
+function insertDeload(S){const i=Math.floor(S.cyc.idx/DAYS.length)+(S.cyc.idx%DAYS.length?1:0);S.cyc.plan.splice(i,0,"L");S.fails=0}
 function best(S,id){let b=0;const bw=(EX[id]||(S.xe||{})[id]||{}).bw?S.bw||0:0;S.log.forEach(l=>(l.ex[id]||[]).forEach(s=>{if(s.r>0&&s.w+bw>0)b=Math.max(b,(s.w+bw)*(1+s.r/30))}));return b}
 const ALGO={rip:["GZCL Rippler","Ciclo di 13 settimane con intensità a onde e scarico. Per chi si allena da almeno un anno, 3-4 giorni."],
 lin:["Progressione lineare","3×5 sui principali, il carico sale a ogni seduta riuscita. Per chi inizia, 2-3 giorni."],
@@ -111,7 +114,7 @@ function tgt(S,e,k){if(!alt(S))return exSets(e,k);const rm=S.rm[e.id],bw=e.bw?S.
  if(S.algo==="lin")return mk(3,5,false,own!=null?own:kg(.9));
  if(S.algo==="dp")return mk(3,8,true,own!=null?own:kg(.82));
  if(e.t===2)return mk(5,10,false,kg(.5));
- const wk=Math.floor(S.cyc.idx/4),tm=rm?rm*.9+inc(e.id)*Math.floor(wk/4):0;
+ const wk=Math.floor(S.cyc.idx/DAYS.length),tm=rm?rm*.9+inc(e.id)*Math.floor(wk/4):0;
  return [[[65,5],[75,5],[85,5,1]],[[70,3],[80,3],[90,3,1]],[[75,5],[85,3],[95,1,1]],[[40,5],[50,5],[60,5]]][wk%4].map(x=>({r:x[1],p:!!x[2],w:rm?r25(tm*x[0]/100-bw):null}))}
 function prog(S,e,a,tg){if(S.algo==="w531"&&e.t<3)return;const d=a.filter(s=>s.r>0);if(!d.length)return;
  const w=d[0].w,all=n=>tg.every((t,j)=>a[j]&&a[j].r>=(n||t.r));S.lw=S.lw||{};S.miss=S.miss||{};let nw=w;
@@ -140,16 +143,16 @@ const need=()=>!S.bw||Object.values(EX).some(e=>e.t<3&&eff(S,e)===e&&!S.rm[e.id]
 function next(){if(gap(S,key(new Date())))persist();const k=curKey(S);
  if(k===undefined)return `<div class="card"><h2>Mesociclo completato</h2><p class="mut">Aggiorna i massimali dalla scheda Pesi (usa gli e1RM registrati) e riparti.</p><button class="p" data-a="newc">Nuovo mesociclo</button></div>`;
  if(need())return `<div class="card warn">Prima di iniziare inserisci peso corporeo e 5RM.</div>`+maxes();
- const idx=S.cyc.idx,day=DAYS[idx%4],sc=scheme(k),dr=S.draft&&S.draft.idx===idx?S.draft.ex:{},dsub=S.draft&&S.draft.idx===idx&&S.draft.sub||{};
+ const idx=S.cyc.idx,day=DAYS[idx%DAYS.length],sc=scheme(k),dr=S.draft&&S.draft.idx===idx?S.draft.ex:{},dsub=S.draft&&S.draft.idx===idx&&S.draft.sub||{};
  let h=`<h2>${wLabel(k)} · ${day.n}</h2><div class="mut">Sessione ${idx+1} del mesociclo${S.last?" · ultimo allenamento: "+S.last:""}</div>`;
  if(S.notice)h+=`<div class="card warn">${esc(S.notice)}</div>`;
  const L=S.log[S.log.length-1];if(L&&L.d===key(new Date()))h+=`<div class="card">Salvato: ${esc(L.day)} · ${L.d}. <button data-a="undo" style="margin-left:6px">${cu?"Confermi? Tocca di nuovo":"Annulla salvataggio"}</button></div>`;
  if(S.fails>=2&&k!=="L"&&k!==11)h+=`<div class="card warn">Ultime 2 sedute sotto target: ti consiglio una settimana leggera.<br><button data-a="deload" style="margin-top:8px">Inserisci settimana leggera</button></div>`;
- const i11=S.cyc.plan.indexOf(11);if(!alt(S)&&i11>=0&&i11*4>idx)h+=`<div class="mut" style="margin-top:6px">Scarico programmato (sett. 11) tra ${i11*4-idx} sedute.</div>`;
+ const i11=S.cyc.plan.indexOf(11);if(!alt(S)&&i11>=0&&i11*DAYS.length>idx)h+=`<div class="mut" style="margin-top:6px">Scarico programmato (sett. 11) tra ${i11*DAYS.length-idx} sedute.</div>`;
  day.ex.forEach(e0=>{const e=eff(S,e0,dsub),tg=tgt(S,e,k);if(!tg.length)return;const sp=alt(S)?null:e.t===1?sc.t1:e.t===2?sc.t2:null,w0=alt(S)?null:presc(S,e,k);
   h+=`<div class="card t${e.t}"><div class="ex"><b>${esc(e.n)}</b><span class="mut">T${e.t} <button data-a="chg" data-id="${e0.id}" style="padding:2px 8px">Cambia</button></span></div>${chg===e0.id?form(e0):""}<div class="mut">${sp?sp[1].replace(/x/g,"×").replace(/,/g," + ")+" @"+sp[0]+"% del 1RM stimato":(alt(S)?tg.length+" serie · "+ALGO[S.algo][0]:tg.length+"×10+ a RIR 1-2")}${e.bw?" · kg = zavorra (+) o assistenza (−)":""}</div>`;
   tg.forEach((t,j)=>{const s=(dr[e.id]||[])[j]||{};
-   h+=`<div class="set"><span>${j+1}</span><input inputmode="decimal" data-a="w" data-id="${e.id}" data-j="${j}" placeholder="kg" value="${esc(s.w!=null?s.w:(t.w!=null?t.w:w0!=null?w0:""))}"><input inputmode="numeric" data-a="r" data-id="${e.id}" data-j="${j}" placeholder="${t.r}${t.p?"+":""} rip" value="${esc(s.r)}"></div>`});
+   h+=`<div class="set"><span>${j+1}</span><input inputmode="decimal" data-a="w" data-id="${e.id}" data-j="${j}" placeholder="kg" value="${esc(s.w!=null?s.w:(t.w!=null?t.w:w0!=null?w0:""))}"><input inputmode="numeric" data-a="r" data-id="${e.id}" data-j="${j}" placeholder="${t.r}${t.p?"+":""} rip" value="${esc(s.r)}"><button data-a="rest" data-t="${e.t}" aria-label="Avvia recupero">⏱</button></div>`});
   h+=`</div>`});
  return h+`<div id="msg" class="mut"></div><button class="p" data-a="save">Salva allenamento</button>`}
 
@@ -163,7 +166,7 @@ function maxes(){let h=`<h2>Massimali e carichi</h2><div class="card"><label cla
 
 function hist(){let h=`<h2>Storico</h2>`;
  if(!S.log.length)return h+`<div class="card mut">Ancora nessun allenamento salvato.</div>`;
- h+=`<div class="card">`;
+ h+=charts()+`<div class="card">`;
  S.log.slice().reverse().forEach(l=>{let n=0,b="";Object.entries(l.ex).forEach(([id,a])=>{const e=EX[id]||S.xe[id],ss=a.filter(s=>s&&s.r>0);if(!ss.length)return;n+=ss.length;
   b+=`<div style="margin:6px 0"><b>${esc(e?e.n:({rdl:"RDL (stacco rumeno)",rowb:"Rematore con bilanciere",sq:"Squat"}[id]||id))}</b><br><span class="mut">${ss.map(s=>String(s.w).replace(".",",")+" kg × "+s.r).join(" · ")}</span></div>`});
   h+=`<details class="row" style="display:block"><summary style="display:flex;justify-content:space-between;gap:8px;cursor:pointer"><span>${l.d} · ${wLabel(l.k)} · ${l.day}</span><span class="mut">${n} serie</span></summary>${b}</details>`});
@@ -175,15 +178,39 @@ function progTab(){const d=S.gg||3,lv=S.lv||"mid",c=S.algo||"rip",a=advise(d,lv)
  <label class="mut">Da quanto ti alleni con i pesi?</label><select data-s="lv">${o("new","Meno di un anno",lv)}${o("mid","Un anno o più",lv)}</select>
  <b>Consigliato: ${ALGO[a][0]}</b><p class="mut">${ALGO[a][1]}</p>${a!==c?`<button class="p" data-a="algo" data-v="${a}">Usa ${ALGO[a][0]}</button>`:`<span class="mut">È quello che stai usando.</span>`}</div>
  <div class="card"><label class="mut">Oppure scegli tu la progressione</label><select data-s="algo">${Object.keys(ALGO).map(k=>o(k,ALGO[k][0],c)).join("")}</select><p class="mut">${ALGO[c][1]}</p><p class="mut">Cambiando, il ciclo riparte dall’inizio. Lo storico resta.</p></div>
+ ${editor()}
  <div class="card"><h3>I tuoi dati</h3><p class="mut">Esporta ogni tanto una copia: serve se cambi telefono o cancelli i dati del browser.</p><button data-a="exp">Esporta dati</button>
  <label class="mut" style="display:block;margin-top:12px">Importa una copia (sostituisce i dati attuali)<input type="file" id="imp" accept=".json,application/json"></label><div id="msg" class="mut"></div></div>`}
 function setAlgo(v){S.algo=v;S.cyc=newCyc();S.draft=null;S.lw={};S.miss={};S.fails=0;S.notice="Programma attivo: "+ALGO[v][0]+".";persist();render()}
+document.addEventListener("toggle",e=>{const d=e.target.dataset.d;if(d!=null){if(e.target.open)S.open=+d;else if(S.open===+d)S.open=null}},true);
 document.addEventListener("change",e=>{const t=e.target,s=t.dataset.s;
+ if(t.dataset.ed){const p=t.closest("[data-j]").dataset,k=t.dataset.ed;changeDays(d=>{d[p.i].ex[p.j][k]=k==="t"?+t.value:k==="bw"?(t.checked?1:0):t.value.replace(/</g,"")||"Esercizio"});return}
+ if(s&&s[0]==="r"){S[s]=Math.max(5,num(t.value))||null;persist();return}
+ if(s==="gr"){S.gr=t.value;persist();render();return}
  if(s==="algo")setAlgo(t.value);else if(s){S[s]=s==="gg"?+t.value:t.value;persist();render()}
  else if(t.id==="imp"&&t.files[0]){t.files[0].text().then(x=>{const r=JSON.parse(x.replace(/</g,""));if(!r.cyc||!r.cyc.plan||!Array.isArray(r.log))throw 0;
   if(!confirm("Sostituire i dati attuali con quelli del file?"))return;S=Object.assign({rm:{},f5:{},t3:{},ov:{},xe:{}},r);persist();render()}).catch(()=>{$("#msg").textContent="File non valido: scegli una copia esportata da questa app."})}});
 function exportData(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="allenamento-"+key(new Date())+".json";document.body.appendChild(a);a.click();a.remove()}
-function render(){if(!S.setup&&(S.log.length||(S.ts&&!need())&&!S.step))S.setup=1;
+function charts(){const m={};S.log.forEach(l=>Object.entries(l.ex).forEach(([id,a])=>{const e=EX[id]||S.xe[id]||{},bw=e.bw?S.bw||0:0,v=Math.max(0,...a.filter(s=>s.r>0&&s.w+bw>0).map(s=>(s.w+bw)*(1+s.r/30)));if(v)(m[id]=m[id]||[]).push(v)}));
+ const ids=Object.keys(m);if(!ids.length)return "";const id=m[S.gr]?S.gr:ids[0],v=m[id],lo=Math.min(...v),hi=Math.max(...v),xy=v.map((y,i)=>[v.length>1?10+i*300/(v.length-1):160,hi>lo?110-(y-lo)*90/(hi-lo):65]);
+ return `<div class="card"><h3>Progressi: massimale stimato</h3><select data-s="gr">${ids.map(i=>`<option value="${i}"${i===id?" selected":""}>${esc((EX[i]||S.xe[i]||{n:i}).n)}</option>`).join("")}</select><svg class="g" viewBox="0 0 320 120" role="img" aria-label="Grafico dei progressi"><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${xy.join(" ")}"/>${xy.map(c=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="var(--ac)"/>`).join("")}</svg><div class="mut">Inizio ${fmt(v[0])} kg, ultimo ${fmt(v[v.length-1])} kg, migliore ${fmt(hi)} kg</div></div>`}
+// schede personalizzate
+function useDays(){if(S.days&&S.days.length){DAYS.splice(0,DAYS.length,...S.days);DAYS.forEach(d=>d.ex.forEach(e=>EX[e.id]=e))}}
+function editor(){return `<div class="card"><h3>La tua scheda</h3><p class="mut">Principale e secondario usano il 5RM, complementare il carico che inserisci tu. Se cambi il numero di giorni, il ciclo riparte.</p>${DAYS.map((d,i)=>`<details data-d="${i}"${S.open===i?" open":""}><summary style="padding:12px 0;font-weight:700">Giorno ${i+1} (${d.ex.length} esercizi)</summary>${d.ex.map((e,j)=>`<div style="border-top:1px solid var(--bd);padding:8px 0" data-i="${i}" data-j="${j}"><input data-ed="n" aria-label="Nome esercizio" value="${esc(e.n)}"><select data-ed="t">${["Principale","Secondario","Complementare"].map((n,k)=>`<option value="${k+1}"${e.t===k+1?" selected":""}>${n}</option>`).join("")}</select><label class="mut"><input type="checkbox" data-ed="bw" style="width:auto;min-height:0" ${e.bw?"checked":""}> corpo libero</label> <button data-a="delx" data-i="${i}" data-j="${j}">Togli</button></div>`).join("")}<button data-a="addx" data-i="${i}">Aggiungi esercizio</button> ${DAYS.length>1?`<button data-a="deld" data-i="${i}">Elimina giorno</button>`:""}</details>`).join("")}${DAYS.length<6?`<button data-a="addd" style="margin-top:8px">Aggiungi giorno</button>`:""}</div>
+ <div class="card"><h3>Recupero tra le serie (secondi)</h3>${["Principale","Secondario","Complementare"].map((n,k)=>`<label class="mut">${n}</label><input inputmode="numeric" data-s="r${k+1}" value="${rest(k+1)}">`).join("")}<button data-a="beep" style="margin-top:8px">Prova il suono</button></div>`}
+function changeDays(f){const n=DAYS.length;S.days=JSON.parse(JSON.stringify(DAYS));f(S.days);S.days.forEach((d,i)=>d.n="Giorno "+(i+1));useDays();if(DAYS.length!==n)S.cyc=newCyc();S.draft=null;persist();render()}
+const newEx=()=>({id:"u"+Date.now().toString(36),n:"Nuovo esercizio",t:3});
+// timer
+const rest=t=>S["r"+t]||[180,120,90][t-1];
+let AC,osc=[],end=0,iv,lock;
+function tone(at,f,len){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.6;o.connect(g);g.connect(AC.destination);o.start(at);o.stop(at+len);osc.push(o)}
+function audio(){AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}
+function hush(){osc.forEach(o=>{try{o.stop()}catch(e){}});osc=[]}
+function start(sec){audio();hush();end=Date.now()+sec*1000;const t=AC.currentTime;if(sec>10)tone(t+sec-10,880,.35);[3,2,1].forEach(s=>{if(sec>s)tone(t+sec-s,1320,.15)});
+ $("#tm").hidden=false;clearInterval(iv);iv=setInterval(tick,200);tick();if(navigator.wakeLock&&!lock)navigator.wakeLock.request("screen").then(l=>{lock=l;l.addEventListener("release",()=>lock=null)}).catch(()=>{})}
+function tick(){const s=Math.ceil((end-Date.now())/1000);if(s>0){$("#tt").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");return}$("#tt").textContent="Vai!";clearInterval(iv);if(lock)lock.release()}
+function stop(){hush();clearInterval(iv);$("#tm").hidden=true;if(lock)lock.release()}
+function render(){useDays();if(!S.setup&&(S.log.length||(S.ts&&!need())&&!S.step))S.setup=1;
  const w=!S.setup;$(".tabs").style.display=w?"none":"flex";
  if(w){const two=S.step===2;$("#v").innerHTML=`<p class="mut">Passo ${two?2:1} di 2: ${two?"inserisci i tuoi pesi":"scegli il programma"}</p>`+(two?maxes()+`<div id="msg" class="mut"></div><button class="p" data-a="go">Inizia ad allenarti</button><button data-a="back" style="margin-top:8px">Indietro</button>`:progTab()+`<button class="p" data-a="step2">Avanti</button>`);return}
  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));$("#v").innerHTML=tab==="next"?next():tab==="max"?maxes():tab==="prog"?progTab():hist()}
@@ -195,6 +222,14 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  else if(a==="step2"){S.step=2;persist();render();window.scrollTo(0,0)}
  else if(a==="back"){S.step=1;persist();render();window.scrollTo(0,0)}
  else if(a==="go"){if(need()){$("#msg").textContent="Mancano il peso corporeo o qualche 5RM: compila tutti i campi in alto.";return}S.setup=1;tab="next";persist();render();window.scrollTo(0,0)}
+ else if(a==="rest")start(rest(+D.t));
+ else if(a==="plus")start(Math.max(0,Math.ceil((end-Date.now())/1000))+15);
+ else if(a==="stop")stop();
+ else if(a==="beep"){audio();tone(AC.currentTime,880,.35)}
+ else if(a==="addx")changeDays(d=>d[D.i].ex.push(newEx()));
+ else if(a==="delx")changeDays(d=>{const x=d[D.i].ex;if(x.length>1){const o=x.splice(+D.j,1)[0];S.xe[o.id]=o}});
+ else if(a==="addd")changeDays(d=>{S.open=d.length;d.push({n:"",ex:[newEx()]})});
+ else if(a==="deld")changeDays(d=>{d.splice(+D.i,1)[0].ex.forEach(o=>S.xe[o.id]=o);S.open=null});
  else if(a==="exp")exportData();
  else if(a==="algo")setAlgo(D.v);
  else if(a==="save"){const inp={ex:{}};document.querySelectorAll("[data-a=w],[data-a=r]").forEach(i=>{const x=inp.ex[i.dataset.id]||(inp.ex[i.dataset.id]=[]);(x[i.dataset.j]||(x[i.dataset.j]={}))[i.dataset.a]=i.value});
@@ -209,4 +244,5 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  else if(a==="newc"){S.cyc=newCyc();S.fails=0;S.notice="Nuovo mesociclo: parti dalla settimana di introduzione.";persist();render()}
  else if(a==="use"){S.f5[D.id]=r25(best(S,D.id)*.86);S.rm[D.id]=S.f5[D.id]/.86;persist();render()}});
 render();sync();
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
